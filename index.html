@@ -1,0 +1,1633 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TaskTracker Diario Pro - Gestión Avanzada de Tareas</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/dexie/3.2.2/dexie.min.js"></script>
+    <style>
+        /* ===== VARIABLES CSS Y RESET ===== */
+        /* Define variables CSS para colores, sombras y transiciones, asegurando un tema consistente y fácil de mantener. */
+        :root {
+            --primary: #4a90e2;
+            --primary-dark: #357abd;
+            --success: #5cb85c;
+            --danger: #d9534f;
+            --warning: #f0ad4e;
+            --info: #5bc0de;
+            --bg-light: #f8f9fa;
+            --bg-dark: #343a40;
+            --text-dark: #212529;
+            --text-light: #6c757d;
+            --shadow: 0 2px 8px rgba(0,0,0,0.1);
+            --shadow-lg: 0 4px 16px rgba(0,0,0,0.15);
+            --border-radius: 12px;
+            --transition: all 0.3s ease;
+        }
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            color: var(--text-dark);
+            padding: 20px;
+        }
+        /* ===== ESTRUCTURA PRINCIPAL ===== */
+        /* Contenedor principal de la app con estilos para centrar y sombrear el contenido. */
+        .app-container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: var(--border-radius);
+            box-shadow: var(--shadow-lg);
+            overflow: hidden;
+        }
+        /* ===== HEADER Y NAVEGACIÓN ===== */
+        /* Encabezado con título, fecha actual y navegación entre secciones principales. */
+        header {
+            background: var(--bg-dark);
+            color: white;
+            padding: 20px 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+        .header-content {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+        header h1 {
+            font-size: 1.8rem;
+            margin: 0;
+        }
+        .current-date {
+            background: rgba(255,255,255,0.2);
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 0.9rem;
+        }
+        nav {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        /* ===== BOTONES Y CONTROLES ===== */
+        /* Estilos reutilizables para botones, con variantes de color y tamaños. */
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.95rem;
+            transition: var(--transition);
+            font-weight: 500;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .btn-primary {
+            background: var(--primary);
+            color: white;
+        }
+        .btn-primary:hover {
+            background: var(--primary-dark);
+            transform: translateY(-2px);
+            box-shadow: var(--shadow);
+        }
+        .btn-success {
+            background: var(--success);
+            color: white;
+        }
+        .btn-danger {
+            background: var(--danger);
+            color: white;
+        }
+        .btn-warning {
+            background: var(--warning);
+            color: white;
+        }
+        .btn-info {
+            background: var(--info);
+            color: white;
+        }
+        .btn-outline {
+            background: transparent;
+            border: 2px solid var(--primary);
+            color: var(--primary);
+        }
+        .btn-small {
+            padding: 6px 12px;
+            font-size: 0.85rem;
+        }
+        /* ===== SECCIONES Y CONTENIDO ===== */
+        /* Estilos para secciones ocultas/mostradas con animación de fade-in. */
+        section {
+            display: none;
+            padding: 30px;
+            animation: fadeIn 0.4s ease;
+        }
+        section.active {
+            display: block;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        /* ===== NOTIFICACIONES ===== */
+        /* Sistema de notificaciones toast para feedback al usuario, con tipos (success, error, etc.). */
+        .notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 10000;
+            min-width: 300px;
+            background: white;
+            border-radius: 8px;
+            box-shadow: var(--shadow-lg);
+            animation: slideInRight 0.3s ease;
+            border-left: 4px solid var(--primary);
+        }
+        .notification-success { border-left-color: var(--success); }
+        .notification-error { border-left-color: var(--danger); }
+        .notification-warning { border-left-color: var(--warning); }
+        .notification-info { border-left-color: var(--info); }
+        .notification-content {
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .notification-message {
+            flex: 1;
+            font-weight: 500;
+        }
+        .notification-close {
+            background: none;
+            border: none;
+            font-size: 1.2rem;
+            cursor: pointer;
+            color: var(--text-light);
+            padding: 0;
+            width: 24px;
+            height: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        @keyframes slideInRight {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        /* ===== PLANTILLAS DE TAREAS ===== */
+        /* Sección para plantillas rápidas que precargan formularios de tareas. */
+        .templates-section {
+            background: var(--bg-light);
+            padding: 20px;
+            border-radius: var(--border-radius);
+            margin-bottom: 30px;
+        }
+        .templates-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 15px;
+        }
+        /* ===== CONTENEDORES DE TAREAS ===== */
+        /* Contenedores para tareas activas/completadas con headers y grids responsivos. */
+        .tasks-container {
+            margin-bottom: 40px;
+        }
+        .tasks-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+        .tasks-header h2 {
+            color: var(--primary);
+        }
+        .header-actions {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .tasks-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        /* ===== TARJETAS DE TAREAS ===== */
+        /* Tarjetas individuales para tareas, con estilos para estado completado y hover effects. */
+        .task-card {
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: var(--shadow);
+            transition: var(--transition);
+            position: relative;
+            overflow: hidden;
+            border-left: 5px solid var(--primary);
+        }
+        .task-card:hover {
+            box-shadow: var(--shadow-lg);
+            transform: translateY(-4px);
+        }
+        .task-card.completed {
+            opacity: 0.8;
+            background: #f8f9fa;
+        }
+        .task-header {
+            margin-bottom: 15px;
+        }
+        .task-name {
+            font-size: 1.2rem;
+            font-weight: 600;
+            margin-bottom: 5px;
+            word-break: break-word;
+        }
+        .task-category {
+            font-size: 0.85rem;
+            color: var(--text-light);
+            font-weight: 500;
+            display: inline-block;
+            padding: 4px 12px;
+            background: rgba(0,0,0,0.1);
+            border-radius: 20px;
+        }
+        .task-timer {
+            font-size: 2rem;
+            font-weight: 700;
+            text-align: center;
+            margin: 20px 0;
+            font-family: 'Courier New', monospace;
+            color: var(--primary);
+        }
+        .task-actions {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .task-info {
+            font-size: 0.85rem;
+            color: var(--text-light);
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px solid #e0e0e0;
+        }
+        /* ===== LISTA CRONOLÓGICA ===== */
+        /* Timeline para mostrar tareas en orden cronológico con línea conectiva. */
+        .chronological-list {
+            margin-top: 40px;
+        }
+        .chronological-list h3 {
+            color: var(--primary);
+            margin-bottom: 20px;
+        }
+        .timeline {
+            position: relative;
+            padding-left: 30px;
+        }
+        .timeline::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 3px;
+            background: var(--primary);
+        }
+        .timeline-item {
+            position: relative;
+            margin-bottom: 25px;
+            padding: 15px;
+            background: var(--bg-light);
+            border-radius: 8px;
+            border-left: 4px solid var(--primary);
+        }
+        .timeline-item::before {
+            content: '';
+            position: absolute;
+            left: -36px;
+            top: 20px;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: var(--primary);
+            border: 3px solid white;
+        }
+        /* ===== MÉTRICAS Y ESTADÍSTICAS ===== */
+        /* Grids para métricas básicas y avanzadas, con tarjetas interactivas. */
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin: 30px 0;
+        }
+        .metric-card {
+            background: var(--bg-light);
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+            box-shadow: var(--shadow);
+            transition: var(--transition);
+        }
+        .metric-card:hover {
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-lg);
+        }
+        .metric-value {
+            font-size: 2rem;
+            font-weight: 700;
+            color: var(--primary);
+            margin: 10px 0;
+        }
+        .metric-label {
+            color: var(--text-light);
+            font-size: 0.9rem;
+        }
+        .advanced-metrics {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            margin-top: 30px;
+        }
+        /* ===== DIAGRAMAS Y GRÁFICOS ===== */
+        /* Controles y contenedores para gráficos, con soporte para Gantt-like timeline. */
+        .diagram-controls {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 30px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+        .chart-container {
+            position: relative;
+            height: 400px;
+            margin-bottom: 40px;
+            background: white;
+            padding: 20px;
+            border-radius: var(--border-radius);
+            box-shadow: var(--shadow);
+        }
+        /* ===== MODALES ===== */
+        /* Modales para formularios, con animaciones y soporte para scroll en contenido largo. */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+            animation: fadeIn 0.3s;
+            padding: 20px;
+        }
+        .modal-overlay.active {
+            display: flex;
+        }
+        .modal {
+            background: white;
+            padding: 30px;
+            border-radius: var(--border-radius);
+            box-shadow: var(--shadow-lg);
+            max-width: 500px;
+            width: 100%;
+            max-height: 90vh;
+            overflow-y: auto;
+            animation: slideUp 0.3s ease;
+        }
+        @keyframes slideUp {
+            from { transform: translateY(50px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .modal h2 {
+            margin-bottom: 20px;
+            color: var(--primary);
+            border-bottom: 2px solid var(--bg-light);
+            padding-bottom: 10px;
+        }
+        .form-group {
+            margin-bottom: 20px;
+        }
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 500;
+            color: var(--text-dark);
+        }
+        .form-group input,
+        .form-group select,
+        .form-group textarea {
+            width: 100%;
+            padding: 10px;
+            border: 2px solid #e0e0e0;
+            border-radius: 6px;
+            font-size: 0.95rem;
+            transition: var(--transition);
+            font-family: inherit;
+        }
+        .form-group input:focus,
+        .form-group select:focus,
+        .form-group textarea:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(74, 144, 226, 0.1);
+        }
+        .color-palette {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .color-option {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            cursor: pointer;
+            border: 3px solid transparent;
+            transition: var(--transition);
+        }
+        .color-option:hover {
+            transform: scale(1.1);
+        }
+        .color-option.selected {
+            border-color: var(--text-dark);
+            box-shadow: 0 0 0 3px rgba(0,0,0,0.1);
+        }
+        .modal-actions {
+            display: flex;
+            gap: 10px;
+            justify-content: flex-end;
+            margin-top: 25px;
+            padding-top: 20px;
+            border-top: 1px solid #e0e0e0;
+        }
+        /* ===== ESTADOS VACÍOS ===== */
+        /* Mensajes para cuando no hay datos, con íconos y texto descriptivo. */
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: var(--text-light);
+        }
+        .empty-state svg {
+            width: 120px;
+            height: 120px;
+            margin-bottom: 20px;
+            opacity: 0.3;
+        }
+        .empty-state h3 {
+            margin-bottom: 10px;
+            color: var(--text-light);
+        }
+        /* ===== RESPONSIVE ===== */
+        /* Ajustes responsivos para diferentes tamaños de pantalla. */
+        @media (max-width: 768px) {
+            body {
+                padding: 10px;
+            }
+            header {
+                padding: 15px 20px;
+                flex-direction: column;
+                align-items: stretch;
+            }
+            .header-content {
+                justify-content: space-between;
+            }
+            header h1 {
+                font-size: 1.4rem;
+            }
+            section {
+                padding: 20px;
+            }
+            .tasks-grid {
+                grid-template-columns: 1fr;
+            }
+            .modal {
+                padding: 20px;
+                margin: 10px;
+            }
+            .chart-container {
+                height: 300px;
+            }
+            .templates-grid {
+                grid-template-columns: 1fr;
+            }
+            .metrics-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+        @media (max-width: 480px) {
+            .metrics-grid {
+                grid-template-columns: 1fr;
+            }
+           
+            .header-actions {
+                flex-direction: column;
+            }
+           
+            .btn {
+                width: 100%;
+                justify-content: center;
+            }
+        }
+        /* ===== UTILIDADES ===== */
+        /* Clases helper para visibilidad, alineación y espaciado. */
+        .hidden {
+            display: none !important;
+        }
+        .text-center {
+            text-align: center;
+        }
+        .mb-20 {
+            margin-bottom: 20px;
+        }
+        .mt-20 {
+            margin-top: 20px;
+        }
+        .flex {
+            display: flex;
+        }
+        .flex-between {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .gap-10 {
+            gap: 10px;
+        }
+        .gap-15 {
+            gap: 15px;
+        }
+        .w-100 {
+            width: 100%;
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <header>
+            <div class="header-content">
+                <h1>📋 TaskTracker Diario Pro</h1>
+                <div class="current-date" id="currentDateDisplay"></div>
+            </div>
+            <nav>
+                <button id="nav-registro" class="btn active">📝 Registro</button>
+                <button id="nav-diagrama" class="btn">📊 Visualización</button>
+                <button id="nav-config" class="btn">⚙️ Configuración</button>
+            </nav>
+        </header>
+        <!-- SECCIÓN: REGISTRO DE TAREAS -->
+        <section id="registro" class="active">
+            <!-- Plantillas rápidas -->
+            <div class="templates-section">
+                <h3>🚀 Plantillas Rápidas</h3>
+                <div class="templates-grid" id="templatesGrid">
+                    <!-- Las plantillas se generan dinámicamente -->
+                </div>
+            </div>
+            <!-- Tareas activas -->
+            <div class="tasks-container">
+                <div class="tasks-header">
+                    <h2>🎯 Tareas Activas</h2>
+                    <div class="header-actions">
+                        <button id="new-task-btn" class="btn btn-primary">
+                            ➕ Nueva Tarea
+                        </button>
+                        <button id="manage-categories-btn" class="btn btn-outline">
+                            🏷️ Categorías
+                        </button>
+                    </div>
+                </div>
+                <div id="activeTasks" class="tasks-grid"></div>
+            </div>
+            <!-- Tareas completadas -->
+            <div class="tasks-container">
+                <div class="tasks-header">
+                    <h2>✅ Tareas Completadas</h2>
+                    <div class="header-actions">
+                        <button id="export-day-btn" class="btn btn-success">
+                            💾 Exportar Día
+                        </button>
+                        <button id="backup-btn" class="btn btn-info">
+                            📦 Backup
+                        </button>
+                    </div>
+                </div>
+                <div id="completedTasks" class="tasks-grid"></div>
+            </div>
+            <!-- Timeline cronológico -->
+            <div class="chronological-list">
+                <div class="tasks-header">
+                    <h3>📅 Lista Cronológica del Día</h3>
+                    <button id="toggle-timeline" class="btn btn-outline btn-small">
+                        ↕️ Alternar
+                    </button>
+                </div>
+                <div id="chronologicalList" class="timeline"></div>
+            </div>
+        </section>
+        <!-- SECCIÓN: DIAGRAMA Y ESTADÍSTICAS -->
+        <section id="diagrama">
+            <div class="diagram-controls">
+                <div class="form-group" style="margin: 0;">
+                    <label><strong>📅 Fecha:</strong></label>
+                    <input type="date" id="diagramDate">
+                </div>
+                <button id="refresh-charts" class="btn btn-primary">
+                    🔄 Actualizar
+                </button>
+                <button id="export-report" class="btn btn-success">
+                    📄 Exportar Reporte
+                </button>
+            </div>
+           
+            <div id="diagramContent">
+                <!-- Métricas principales -->
+                <div class="metrics-grid" id="metricsGrid"></div>
+                <!-- Métricas avanzadas -->
+                <div class="advanced-metrics" id="advancedMetrics"></div>
+                <!-- Gráficos -->
+                <div class="chart-container">
+                    <canvas id="timelineChart"></canvas>
+                </div>
+               
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 40px;">
+                    <div class="chart-container">
+                        <canvas id="categoryChart"></canvas>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="efficiencyChart"></canvas>
+                    </div>
+                </div>
+                <div class="chart-container">
+                    <canvas id="weeklyChart"></canvas>
+                </div>
+            </div>
+            <div id="emptyDiagram" class="empty-state hidden">
+                <svg viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M19 3h-1V1h-2v2H8V1H6v2H5c-1.11 0-1.99.9-1.99 2L3 19c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V8h14v11zM7 10h5v5H7z"/>
+                </svg>
+                <h3>No hay datos para esta fecha</h3>
+                <p>Selecciona otra fecha o registra tareas en la sección principal</p>
+            </div>
+        </section>
+        <!-- SECCIÓN: CONFIGURACIÓN -->
+        <section id="configuracion">
+            <div class="tasks-header">
+                <h2>⚙️ Configuración</h2>
+            </div>
+            <div class="metrics-grid">
+                <div class="metric-card">
+                    <div class="metric-label">Auto-guardado</div>
+                    <div class="metric-value" id="autoSaveStatus">Activado</div>
+                    <button class="btn btn-small btn-outline w-100 mt-20" id="toggleAutoSave">
+                        Desactivar
+                    </button>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">Notificaciones</div>
+                    <div class="metric-value" id="notificationStatus">Activadas</div>
+                    <button class="btn btn-small btn-outline w-100 mt-20" id="toggleNotifications">
+                        Desactivar
+                    </button>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">Datos Almacenados</div>
+                    <div class="metric-value" id="storageUsage">0 KB</div>
+                    <button class="btn btn-small btn-outline w-100 mt-20" id="clearData">
+                        Limpiar
+                    </button>
+                </div>
+            </div>
+            <div class="form-group">
+                <label><strong>🕐 Intervalo de Auto-guardado (minutos)</strong></label>
+                <input type="number" id="autoSaveInterval" min="1" max="60" value="1" class="w-100">
+            </div>
+            <div class="form-group">
+                <label><strong>📤 Exportar Todos los Datos</strong></label>
+                <div class="flex gap-10">
+                    <button class="btn btn-success" id="exportAllData">
+                        Exportar Backup Completo
+                    </button>
+                    <button class="btn btn-info" id="importData">
+                        Importar Backup
+                    </button>
+                </div>
+            </div>
+            <div class="form-group">
+                <label><strong>🔄 Sincronización</strong></label>
+                <div class="flex gap-10">
+                    <button class="btn btn-primary" id="syncNow">
+                        Sincronizar Ahora
+                    </button>
+                    <button class="btn btn-outline" id="configureSync">
+                        Configurar
+                    </button>
+                </div>
+            </div>
+        </section>
+    </div>
+    <!-- MODAL: NUEVA TAREA -->
+    <div id="newTaskModal" class="modal-overlay">
+        <div class="modal">
+            <h2>➕ Nueva Tarea</h2>
+            <form id="newTaskForm">
+                <div class="form-group">
+                    <label for="taskName">📝 Nombre de la Tarea *</label>
+                    <input type="text" id="taskName" required placeholder="Ej: Revisión de inventario mensual" maxlength="100">
+                </div>
+                <div class="form-group">
+                    <label for="taskDescription">📄 Descripción (Opcional)</label>
+                    <textarea id="taskDescription" rows="3" placeholder="Detalles adicionales de la tarea..." maxlength="500"></textarea>
+                </div>
+                <div class="form-group">
+                    <label for="taskCategory">🏷️ Categoría</label>
+                    <select id="taskCategory">
+                        <!-- Las categorías se cargan dinámicamente -->
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>🎨 Color de la Tarea</label>
+                    <div class="color-palette" id="colorPalette">
+                        <!-- Los colores se generan dinámicamente -->
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="taskPriority">🎯 Prioridad</label>
+                    <select id="taskPriority">
+                        <option value="baja">🟢 Baja</option>
+                        <option value="media">🟡 Media</option>
+                        <option value="alta">🔴 Alta</option>
+                    </select>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" id="cancel-new-task-btn" class="btn">❌ Cancelar</button>
+                    <button type="submit" class="btn btn-primary">🚀 Iniciar Tarea</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    <!-- MODAL: EDITAR TAREA -->
+    <div id="editTaskModal" class="modal-overlay">
+        <div class="modal">
+            <h2>✏️ Editar Tarea</h2>
+            <form id="editTaskForm">
+                <input type="hidden" id="editTaskId">
+                <div class="form-group">
+                    <label for="editTaskName">📝 Nombre de la Tarea *</label>
+                    <input type="text" id="editTaskName" required placeholder="Ej: Revisión de inventario mensual" maxlength="100">
+                </div>
+                <div class="form-group">
+                    <label for="editTaskDescription">📄 Descripción (Opcional)</label>
+                    <textarea id="editTaskDescription" rows="3" placeholder="Detalles adicionales de la tarea..." maxlength="500"></textarea>
+                </div>
+                <div class="form-group">
+                    <label for="editTaskCategory">🏷️ Categoría</label>
+                    <select id="editTaskCategory">
+                        <!-- Las categorías se cargan dinámicamente -->
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>🎨 Color de la Tarea</label>
+                    <div class="color-palette" id="editColorPalette">
+                        <!-- Los colores se generan dinámicamente -->
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="editTaskPriority">🎯 Prioridad</label>
+                    <select id="editTaskPriority">
+                        <option value="baja">🟢 Baja</option>
+                        <option value="media">🟡 Media</option>
+                        <option value="alta">🔴 Alta</option>
+                    </select>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" id="cancel-edit-task-btn" class="btn">❌ Cancelar</button>
+                    <button type="submit" class="btn btn-primary">💾 Guardar Cambios</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    <!-- MODAL: GESTIÓN DE CATEGORÍAS -->
+    <div id="categoriesModal" class="modal-overlay">
+        <div class="modal">
+            <h2>🏷️ Gestión de Categorías</h2>
+            <div class="form-group">
+                <label>📋 Categorías Existentes</label>
+                <div id="categoriesList" class="mb-20">
+                    <!-- Lista de categorías dinámica -->
+                </div>
+            </div>
+            <form id="newCategoryForm">
+                <div class="form-group">
+                    <label for="newCategoryName">🆕 Nueva Categoría</label>
+                    <input type="text" id="newCategoryName" placeholder="Nombre de la categoría" maxlength="50">
+                </div>
+                <div class="form-group">
+                    <label>🎨 Color</label>
+                    <input type="color" id="newCategoryColor" value="#4a90e2">
+                </div>
+                <div class="modal-actions">
+                    <button type="button" id="cancel-category-btn" class="btn">❌ Cancelar</button>
+                    <button type="submit" class="btn btn-primary">💾 Agregar Categoría</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    <!-- INPUT OCULTO PARA IMPORTAR DATOS -->
+    <input type="file" id="importFile" accept=".json" style="display: none;">
+    <script>
+        // ===== CONFIGURACIÓN DE LA BASE DE DATOS =====
+        // Inicializa IndexedDB con Dexie.js para almacenar tareas, categorías y configuraciones.
+        const db = new Dexie('TaskTrackerProDB');
+        db.version(3).stores({
+            tasks: '++id, date, status, category, start, end, priority, name, color, duration, pausedTime, pauseStart',
+            categories: '++id, name, color, isCustom, isActive',
+            settings: 'key, value'
+        });
+
+        // ===== CONSTANTES Y CONFIGURACIÓN GLOBAL =====
+        // Define categorías por defecto, plantillas de tareas, paleta de colores y configuraciones iniciales.
+        const DEFAULT_CATEGORIES = [
+            { name: 'Asistente', color: '#4a90e2', icon: '💼' },
+            { name: 'Inventario', color: '#5cb85c', icon: '🏠' },
+            { name: 'Graneles', color: '#f0ad4e', icon: '👥' },
+            { name: 'Envios', color: '#d9534f', icon: '☕' },
+            { name: 'Reunion', color: '#9b59b6', icon: '📚' },
+            { name: 'Otro', color: '#1abc9c', icon: '📌' }
+        ];
+        const TASK_TEMPLATES = [
+            {
+                name: 'Reunión Diaria',
+                category: 'Reunion',
+                color: '#9b59b6',
+                description: 'Reunión de coordinación del equipo',
+                priority: 'media'
+            },
+            {
+                name: 'Revisión de Inventario',
+                category: 'Inventario',
+                color: '#5cb85c',
+                description: 'Control y actualización de stock',
+                priority: 'alta'
+            },
+            {
+                name: 'Preparación de Envíos',
+                category: 'Envios',
+                color: '#d9534f',
+                description: 'Empaquetado y organización de pedidos',
+                priority: 'media'
+            }
+        ];
+        const COLOR_PALETTE = ['#4a90e2', '#5cb85c', '#f0ad4e', '#d9534f', '#9b59b6', '#1abc9c', '#34495e', '#e74c3c', '#3498db', '#2ecc71'];
+
+        // ===== ESTADO GLOBAL DE LA APLICACIÓN =====
+        // Variables globales para manejar fecha actual, tareas, categorías, timers y configuraciones.
+        let currentDate = getTodayDate();
+        let tasks = [];
+        let categories = [];
+        let globalTimer = null;
+        let selectedColor = '#4a90e2';
+        let appSettings = {
+            autoSave: true,
+            autoSaveInterval: 30000,
+            notifications: true,
+            syncEnabled: false
+        };
+        let timelineChartInstance = null;
+        let categoryChartInstance = null;
+        let efficiencyChartInstance = null;
+        let weeklyChartInstance = null;
+
+        // ===== FUNCIONES DE UTILIDAD =====
+        // Funciones auxiliares para fechas, IDs, formateo de tiempo y notificaciones.
+        function getTodayDate() {
+            // Retorna la fecha actual en formato YYYY-MM-DD.
+            return new Date().toISOString().split('T')[0];
+        }
+        function generateId() {
+            // Genera un ID único basado en timestamp y aleatorio.
+            return Date.now().toString(36) + Math.random().toString(36).substr(2);
+        }
+        function formatTime(seconds) {
+            // Formatea segundos en HH:MM:SS.
+            const hours = Math.floor(seconds / 3600);
+            const minutes = Math.floor((seconds % 3600) / 60);
+            const secs = seconds % 60;
+            return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        }
+        function formatTimestamp(timestamp) {
+            // Formatea timestamp en hora local HH:MM:SS.
+            return new Date(timestamp).toLocaleTimeString('es-ES', {
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit'
+            });
+        }
+        function calculateDuration(start, end, pausedTime) {
+            // Calcula duración en segundos restando tiempo pausado.
+            return Math.floor((end - start - (pausedTime || 0)) / 1000);
+        }
+        function showNotification(message, type = 'info') {
+            // Muestra una notificación toast si están activadas.
+            if (!appSettings.notifications) return;
+            const notification = document.createElement('div');
+            notification.className = `notification notification-${type}`;
+            notification.innerHTML = `
+                <div class="notification-content">
+                    <span class="notification-message">${message}</span>
+                    <button class="notification-close">×</button>
+                </div>
+            `;
+            notification.querySelector('.notification-close').addEventListener('click', () => notification.remove());
+            document.body.appendChild(notification);
+            setTimeout(() => notification.remove(), 4000);
+        }
+
+        // ===== GESTIÓN DE BASE DE DATOS =====
+        // Funciones para cargar/guardar datos en IndexedDB con manejo de errores.
+        async function loadDayData(date) {
+            // Carga tareas para una fecha específica desde IndexedDB.
+            try {
+                return await db.tasks.where('date').equals(date).toArray();
+            } catch (error) {
+                console.error('Error cargando datos:', error);
+                showNotification('Error al cargar los datos', 'error');
+                return [];
+            }
+        }
+        async function saveTask(task) {
+            // Guarda o actualiza una tarea en IndexedDB.
+            try {
+                await db.tasks.put(task);
+            } catch (error) {
+                console.error('Error guardando tarea:', error);
+                showNotification('Error al guardar la tarea', 'error');
+            }
+        }
+        async function deleteTaskFromDB(taskId) {
+            // Elimina una tarea de IndexedDB por ID.
+            try {
+                await db.tasks.delete(taskId);
+            } catch (error) {
+                console.error('Error eliminando tarea de DB:', error);
+            }
+        }
+        async function loadCategories() {
+            // Carga categorías desde IndexedDB o usa defaults si no existen.
+            try {
+                const dbCategories = await db.categories.toArray();
+                return dbCategories.length > 0 ? dbCategories : DEFAULT_CATEGORIES;
+            } catch (error) {
+                console.error('Error cargando categorías:', error);
+                return DEFAULT_CATEGORIES;
+            }
+        }
+        async function initializeDefaultCategories() {
+            // Inicializa categorías por defecto si la DB está vacía.
+            try {
+                const existingCategories = await db.categories.toArray();
+                if (existingCategories.length === 0) {
+                    await db.categories.bulkAdd(DEFAULT_CATEGORIES.map((cat, index) => ({
+                        ...cat,
+                        id: index + 1,
+                        isCustom: false,
+                        isActive: true
+                    })));
+                }
+            } catch (error) {
+                console.error('Error inicializando categorías:', error);
+            }
+        }
+        async function addCategory(name, color) {
+            // Agrega una nueva categoría a IndexedDB y actualiza el estado local.
+            try {
+                const newCat = { name, color, isCustom: true, isActive: true };
+                await db.categories.add(newCat);
+                categories.push(newCat);
+                renderCategories();
+                renderCategoriesList();
+                showNotification(`Categoría "${name}" agregada`, 'success');
+            } catch (error) {
+                console.error('Error agregando categoría:', error);
+                showNotification('Error al agregar categoría', 'error');
+            }
+        }
+
+        // ===== INICIALIZACIÓN DE LA APLICACIÓN =====
+        // Inicializa la app cargando datos, configurando listeners y renderizando UI.
+        async function initApp() {
+            try {
+                await initializeDefaultCategories();
+                tasks = await loadDayData(currentDate);
+                categories = await loadCategories();
+                document.getElementById('diagramDate').value = currentDate;
+                setupEventListeners();
+                renderTemplates();
+                renderCategories();
+                renderCategoriesList();
+                updateDateDisplay();
+                renderTasks();
+                startGlobalTimer();
+                showNotification('Aplicación cargada correctamente', 'success');
+            } catch (error) {
+                console.error('Error inicializando app:', error);
+                showNotification('Error al iniciar la aplicación', 'error');
+            }
+        }
+        function setupEventListeners() {
+            // Configura todos los event listeners centralizados para botones y formularios.
+            document.getElementById('nav-registro').addEventListener('click', () => showSection('registro'));
+            document.getElementById('nav-diagrama').addEventListener('click', () => showSection('diagrama'));
+            document.getElementById('nav-config').addEventListener('click', () => showSection('configuracion'));
+            document.getElementById('new-task-btn').addEventListener('click', openNewTaskModal);
+            document.getElementById('manage-categories-btn').addEventListener('click', openCategoriesModal);
+            document.getElementById('export-day-btn').addEventListener('click', exportDay);
+            document.getElementById('backup-btn').addEventListener('click', createBackup);
+            document.getElementById('toggle-timeline').addEventListener('click', toggleTimeline);
+            document.getElementById('newTaskForm').addEventListener('submit', startTask);
+            document.getElementById('editTaskForm').addEventListener('submit', saveEditedTask);
+            document.getElementById('newCategoryForm').addEventListener('submit', handleNewCategory);
+            document.getElementById('diagramDate').addEventListener('change', loadDiagram);
+            document.getElementById('refresh-charts').addEventListener('click', loadDiagram);
+            document.getElementById('export-report').addEventListener('click', exportReport);
+            document.getElementById('cancel-new-task-btn').addEventListener('click', closeNewTaskModal);
+            document.getElementById('cancel-edit-task-btn').addEventListener('click', closeEditTaskModal);
+            document.getElementById('cancel-category-btn').addEventListener('click', closeCategoriesModal);
+            document.getElementById('importData').addEventListener('click', () => document.getElementById('importFile').click());
+            document.getElementById('importFile').addEventListener('change', importData);
+            // Plantillas
+            document.querySelectorAll('.template-btn').forEach(btn => {
+                btn.addEventListener('click', () => useTemplate(btn.dataset.template));
+            });
+            setupColorPalette('#colorPalette');
+            setupColorPalette('#editColorPalette');
+        }
+        function setupColorPalette(paletteId) {
+            // Configura la paleta de colores con event listeners para selección.
+            const palette = document.querySelector(paletteId);
+            palette.innerHTML = COLOR_PALETTE.map(color => `
+                <div class="color-option ${color === selectedColor ? 'selected' : ''}"
+                     data-color="${color}"
+                     style="background: ${color};"></div>
+            `).join('');
+            palette.querySelectorAll('.color-option').forEach(option => {
+                option.addEventListener('click', () => selectColor(option.dataset.color, paletteId));
+            });
+        }
+        function selectColor(color, paletteId) {
+            // Selecciona un color en la paleta y actualiza el estado global.
+            selectedColor = color;
+            const palette = document.querySelector(paletteId);
+            palette.querySelectorAll('.color-option').forEach(el => el.classList.remove('selected'));
+            palette.querySelector(`[data-color="${color}"]`).classList.add('selected');
+        }
+        function updateDateDisplay() {
+            // Actualiza la fecha en el header con formato localizado.
+            const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+            document.getElementById('currentDateDisplay').textContent = new Date().toLocaleDateString('es-ES', options);
+        }
+
+        // ===== GESTIÓN DE NAVEGACIÓN =====
+        // Maneja el cambio entre secciones de la app.
+        function showSection(sectionName) {
+            document.querySelectorAll('section').forEach(section => section.classList.remove('active'));
+            document.getElementById(sectionName).classList.add('active');
+            document.querySelectorAll('nav button').forEach(btn => btn.classList.remove('active'));
+            document.getElementById(`nav-${sectionName}`).classList.add('active');
+            if (sectionName === 'diagrama') loadDiagram();
+        }
+
+        // ===== GESTIÓN DE PLANTILLAS =====
+        // Renderiza y maneja plantillas rápidas para crear tareas.
+        function renderTemplates() {
+            const templatesGrid = document.getElementById('templatesGrid');
+            templatesGrid.innerHTML = TASK_TEMPLATES.map(template => `
+                <button class="btn btn-outline template-btn" data-template="${template.name}">
+                    ${template.icon || '📋'} ${template.name}
+                </button>
+            `).join('');
+            document.querySelectorAll('.template-btn').forEach(btn => {
+                btn.addEventListener('click', () => useTemplate(btn.dataset.template));
+            });
+        }
+        function useTemplate(templateName) {
+            const template = TASK_TEMPLATES.find(t => t.name === templateName);
+            if (!template) return;
+            document.getElementById('taskName').value = template.name;
+            document.getElementById('taskDescription').value = template.description || '';
+            document.getElementById('taskCategory').value = template.category;
+            document.getElementById('taskPriority').value = template.priority;
+            selectColor(template.color, '#colorPalette');
+            openNewTaskModal();
+            showNotification(`Plantilla "${templateName}" cargada`, 'success');
+        }
+
+        // ===== GESTIÓN DE CATEGORÍAS =====
+        // Renderiza categorías en selects y listas, y maneja adición de nuevas.
+        function renderCategories() {
+            const selects = [document.getElementById('taskCategory'), document.getElementById('editTaskCategory')];
+            selects.forEach(select => {
+                select.innerHTML = categories.map(cat => `
+                    <option value="${cat.name}">${cat.icon || '📌'} ${cat.name}</option>
+                `).join('');
+            });
+        }
+        function renderCategoriesList() {
+            const list = document.getElementById('categoriesList');
+            list.innerHTML = categories.map(cat => `
+                <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #e0e0e0;">
+                    <span>${cat.icon || '📌'} ${cat.name} <span style="display: inline-block; width: 20px; height: 20px; background: ${cat.color}; border-radius: 50%; margin-left: 10px;"></span></span>
+                    ${cat.isCustom ? '<button class="btn btn-small btn-danger" onclick="deleteCategory(\'' + cat.name + '\')">Eliminar</button>' : ''}
+                </div>
+            `).join('');
+        }
+        async function handleNewCategory(event) {
+            event.preventDefault();
+            const name = document.getElementById('newCategoryName').value.trim();
+            const color = document.getElementById('newCategoryColor').value;
+            if (!name) {
+                showNotification('Ingrese un nombre para la categoría', 'warning');
+                return;
+            }
+            await addCategory(name, color);
+            document.getElementById('newCategoryForm').reset();
+        }
+        window.deleteCategory = async (name) => {
+            if (!confirm(`¿Eliminar categoría "${name}"?`)) return;
+            try {
+                await db.categories.where('name').equals(name).delete();
+                categories = categories.filter(cat => cat.name !== name);
+                renderCategories();
+                renderCategoriesList();
+                showNotification(`Categoría "${name}" eliminada`, 'success');
+            } catch (error) {
+                showNotification('Error al eliminar categoría', 'error');
+            }
+        };
+
+        // ===== GESTIÓN DE MODALES =====
+        // Abre y cierra modales para tareas y categorías.
+        function openNewTaskModal() {
+            document.getElementById('newTaskModal').classList.add('active');
+            document.getElementById('taskName').focus();
+        }
+        function closeNewTaskModal() {
+            document.getElementById('newTaskModal').classList.remove('active');
+            document.getElementById('newTaskForm').reset();
+            selectedColor = '#4a90e2';
+            setupColorPalette('#colorPalette');
+        }
+        function openEditTaskModal(taskId) {
+            const task = tasks.find(t => t.id === taskId);
+            if (!task) return;
+            document.getElementById('editTaskId').value = taskId;
+            document.getElementById('editTaskName').value = task.name;
+            document.getElementById('editTaskDescription').value = task.description || '';
+            document.getElementById('editTaskCategory').value = task.category;
+            document.getElementById('editTaskPriority').value = task.priority;
+            selectColor(task.color, '#editColorPalette');
+            document.getElementById('editTaskModal').classList.add('active');
+        }
+        function closeEditTaskModal() {
+            document.getElementById('editTaskModal').classList.remove('active');
+            document.getElementById('editTaskForm').reset();
+        }
+        function openCategoriesModal() {
+            renderCategoriesList();
+            document.getElementById('categoriesModal').classList.add('active');
+        }
+        function closeCategoriesModal() {
+            document.getElementById('categoriesModal').classList.remove('active');
+        }
+
+        // ===== GESTIÓN DE TAREAS =====
+        // Funciones para crear, editar, pausar, finalizar y eliminar tareas.
+        async function startTask(event) {
+            event.preventDefault();
+            try {
+                const name = document.getElementById('taskName').value.trim();
+                const description = document.getElementById('taskDescription').value.trim();
+                const category = document.getElementById('taskCategory').value;
+                const priority = document.getElementById('taskPriority').value;
+                if (!name) {
+                    showNotification('⚠️ Por favor ingresa un nombre para la tarea', 'warning');
+                    return;
+                }
+                const task = {
+                    id: generateId(),
+                    name,
+                    description,
+                    category,
+                    priority,
+                    color: selectedColor,
+                    start: Date.now(),
+                    end: null,
+                    duration: 0,
+                    status: 'active',
+                    pausedTime: 0,
+                    pauseStart: null,
+                    date: currentDate
+                };
+                await saveTask(task);
+                tasks.push(task);
+                closeNewTaskModal();
+                renderTasks();
+                showNotification(`Tarea "${name}" iniciada`, 'success');
+            } catch (error) {
+                console.error('Error iniciando tarea:', error);
+                showNotification('Error al crear la tarea', 'error');
+            }
+        }
+        async function saveEditedTask(event) {
+            event.preventDefault();
+            try {
+                const id = document.getElementById('editTaskId').value;
+                const name = document.getElementById('editTaskName').value.trim();
+                const description = document.getElementById('editTaskDescription').value.trim();
+                const category = document.getElementById('editTaskCategory').value;
+                const priority = document.getElementById('editTaskPriority').value;
+                if (!name) {
+                    showNotification('⚠️ Por favor ingresa un nombre para la tarea', 'warning');
+                    return;
+                }
+                const task = tasks.find(t => t.id === id);
+                if (task) {
+                    task.name = name;
+                    task.description = description;
+                    task.category = category;
+                    task.priority = priority;
+                    task.color = selectedColor;
+                    await saveTask(task);
+                    renderTasks();
+                    closeEditTaskModal();
+                    showNotification(`Tarea "${name}" actualizada`, 'success');
+                }
+            } catch (error) {
+                console.error('Error editando tarea:', error);
+                showNotification('Error al editar la tarea', 'error');
+            }
+        }
+        function startGlobalTimer() {
+            // Inicia un timer global para actualizar contadores de tareas activas.
+            if (globalTimer) clearInterval(globalTimer);
+            globalTimer = setInterval(() => {
+                tasks.forEach(task => {
+                    if (task.status === 'active') updateTaskTimer(task.id);
+                });
+            }, 1000);
+        }
+        function updateTaskTimer(taskId) {
+            // Actualiza el timer visual de una tarea específica.
+            const task = tasks.find(t => t.id === taskId);
+            if (!task || task.status === 'completed') return;
+            const timerElement = document.getElementById(`timer-${taskId}`);
+            if (timerElement) {
+                let elapsed = calculateDuration(task.start, task.status === 'active' ? Date.now() : task.pauseStart, task.pausedTime);
+                timerElement.textContent = formatTime(elapsed);
+            }
+        }
+        async function pauseTask(taskId) {
+            // Pausa o reanuda una tarea y actualiza la DB.
+            try {
+                const task = tasks.find(t => t.id === taskId);
+                if (!task) return;
+                if (task.status === 'active') {
+                    task.status = 'paused';
+                    task.pauseStart = Date.now();
+                    showNotification(`Tarea "${task.name}" pausada`, 'info');
+                } else if (task.status === 'paused') {
+                    task.status = 'active';
+                    task.pausedTime += (Date.now() - task.pauseStart);
+                    task.pauseStart = null;
+                    showNotification(`Tarea "${task.name}" reanudada`, 'success');
+                }
+                await saveTask(task);
+                renderTasks();
+            } catch (error) {
+                showNotification('Error al pausar la tarea', 'error');
+            }
+        }
+        async function endTask(taskId) {
+            // Finaliza una tarea calculando duración y actualizando estado.
+            try {
+                const task = tasks.find(t => t.id === taskId);
+                if (!task) return;
+                task.end = Date.now();
+                task.status = 'completed';
+                if (task.pauseStart) task.pausedTime += (task.end - task.pauseStart);
+                task.duration = calculateDuration(task.start, task.end, task.pausedTime);
+                await saveTask(task);
+                renderTasks();
+                showNotification(`Tarea "${task.name}" completada`, 'success');
+            } catch (error) {
+                showNotification('Error al finalizar la tarea', 'error');
+            }
+        }
+        async function deleteTask(taskId) {
+            // Elimina una tarea con confirmación.
+            if (!confirm('¿Estás seguro de eliminar esta tarea?')) return;
+            try {
+                tasks = tasks.filter(t => t.id !== taskId);
+                await deleteTaskFromDB(taskId);
+                renderTasks();
+                showNotification('Tarea eliminada', 'success');
+            } catch (error) {
+                showNotification('Error al eliminar la tarea', 'error');
+            }
+        }
+
+        // ===== RENDERIZADO DE TAREAS =====
+        // Renderiza tareas en grids y timeline.
+        function renderTasks() {
+            const activeContainer = document.getElementById('activeTasks');
+            const completedContainer = document.getElementById('completedTasks');
+            const chronologicalContainer = document.getElementById('chronologicalList');
+            activeContainer.innerHTML = '';
+            completedContainer.innerHTML = '';
+            chronologicalContainer.innerHTML = '';
+            const activeTasks = tasks.filter(t => t.status !== 'completed');
+            const completedTasks = tasks.filter(t => t.status === 'completed');
+            if (activeTasks.length === 0) activeContainer.innerHTML = '<div class="empty-state"><p>No hay tareas activas</p></div>';
+            else activeTasks.forEach(task => activeContainer.appendChild(createTaskCard(task)));
+            if (completedTasks.length === 0) completedContainer.innerHTML = '<div class="empty-state"><p>No hay tareas completadas</p></div>';
+            else completedTasks.forEach(task => completedContainer.appendChild(createTaskCard(task)));
+            const sortedTasks = [...tasks].sort((a, b) => a.start - b.start);
+            if (sortedTasks.length === 0) chronologicalContainer.innerHTML = '<p class="text-center">No hay tareas hoy</p>';
+            else sortedTasks.forEach(task => chronologicalContainer.appendChild(createTimelineItem(task)));
+        }
+        function createTaskCard(task) {
+            // Crea una tarjeta de tarea con acciones dinámicas.
+            const card = document.createElement('div');
+            card.className = `task-card ${task.status === 'completed' ? 'completed' : ''}`;
+            card.style.background = `${task.color}15`;
+            card.style.borderLeftColor = task.color;
+            let elapsed = task.status === 'completed' ? task.duration : calculateDuration(task.start, task.status === 'active' ? Date.now() : task.pauseStart, task.pausedTime);
+            const priorityIcons = { 'baja': '🟢', 'media': '🟡', 'alta': '🔴' };
+            card.innerHTML = `
+                <div class="task-header">
+                    <div class="task-name">${task.name}</div>
+                    <div class="flex-between">
+                        <span class="task-category">${task.category}</span>
+                        <span>${priorityIcons[task.priority] || '⚪'}</span>
+                    </div>
+                    ${task.description ? `<div style="font-size: 0.9rem; color: var(--text-light); margin-top: 5px;">${task.description}</div>` : ''}
+                </div>
+                <div class="task-timer" id="timer-${task.id}">${formatTime(elapsed)}</div>
+                <div class="task-actions">
+                    ${task.status !== 'completed' ? `
+                        <button class="btn btn-small btn-warning" data-action="pause" data-id="${task.id}">${task.status === 'paused' ? '▶️ Reanudar' : '⏸️ Pausar'}</button>
+                        <button class="btn btn-small btn-success" data-action="end" data-id="${task.id}">✅ Finalizar</button>
+                        <button class="btn btn-small btn-primary" data-action="edit" data-id="${task.id}">✏️ Editar</button>
+                    ` : ''}
+                    <button class="btn btn-small btn-danger" data-action="delete" data-id="${task.id}">🗑️ Eliminar</button>
+                </div>
+                <div class="task-info">
+                    <div><strong>Inicio:</strong> ${formatTimestamp(task.start)}</div>
+                    ${task.end ? `<div><strong>Fin:</strong> ${formatTimestamp(task.end)}</div>` : ''}
+                </div>
+            `;
+            card.querySelectorAll('[data-action]').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    const action = e.target.dataset.action;
+                    const id = e.target.dataset.id;
+                    if (action === 'pause') pauseTask(id);
+                    if (action === 'end') endTask(id);
+                    if (action === 'edit') openEditTaskModal(id);
+                    if (action === 'delete') deleteTask(id);
+                });
+            });
+            return card;
+        }
+        function createTimelineItem(task) {
+            // Crea un ítem para la timeline cronológica.
+            const item = document.createElement('div');
+            item.className = 'timeline-item';
+            item.style.borderLeftColor = task.color;
+            const duration = task.status === 'completed' ? task.duration : calculateDuration(task.start, Date.now(), task.pausedTime);
+            const priorityIcons = { 'baja': '🟢', 'media': '🟡', 'alta': '🔴' };
+            item.innerHTML = `
+                <div class="flex-between">
+                    <div>
+                        <div style="font-weight: 600;">${task.name}</div>
+                        <div style="color: var(--text-light);">
+                            <span style="background: ${task.color}; color: white; padding: 2px 8px; border-radius: 4px;">${task.category}</span>
+                            <span>${priorityIcons[task.priority]}</span>
+                        </div>
+                    </div>
+                    <div style="text-align: right;">
+                        <div style="color: ${task.color}; font-weight: 700;">${formatTime(duration)}</div>
+                        <div style="color: var(--text-light);">${formatTimestamp(task.start)} ${task.end ? '- ' + formatTimestamp(task.end) : ''}</div>
+                    </div>
+                </div>
+            `;
+            return item;
+        }
+
+        // ===== EXPORTACIÓN E IMPORTACIÓN =====
+        // Funciones para exportar reportes y backups, e importar datos.
+        async function exportDay() {
+            if (tasks.length === 0) { showNotification('No hay tareas', 'warning'); return; }
+            const options = confirm('CSV? Aceptar=CSV, Cancelar=TXT');
+            options ? exportCSV() : exportTXT();
+        }
+        function exportCSV() {
+            // Exporta tareas del día en CSV.
+            const headers = ['ID', 'Nombre', 'Descripción', 'Categoría', 'Prioridad', 'Inicio', 'Fin', 'Duración (min)', 'Estado'];
+            const rows = tasks.map(task => {
+                const durationMin = Math.round((task.status === 'completed' ? task.duration : calculateDuration(task.start, Date.now(), task.pausedTime)) / 60);
+                return [task.id, `"${task.name.replace(/"/g, '""')}"`, `"${task.description || ''}"`, task.category, task.priority, new Date(task.start).toISOString(), task.end ? new Date(task.end).toISOString() : '', durationMin, task.status].join(',');
+            });
+            const csv = [headers.join(','), ...rows].join('\n');
+            downloadFile(csv, `tasktracker_${currentDate}.csv`, 'text/csv');
+        }
+        function exportTXT() {
+            // Exporta reporte detallado en TXT.
+            let content = `TaskTracker Reporte - ${currentDate}\n\n`;
+            tasks.forEach((task, i) => {
+                content += `${i+1}. ${task.name} [${task.category}] ${task.priority}\n`;
+                content += `   Duración: ${formatTime(task.duration || calculateDuration(task.start, Date.now(), task.pausedTime))}\n\n`;
+            });
+            downloadFile(content, `tasktracker_${currentDate}.txt`, 'text/plain');
+        }
+        async function createBackup() {
+            // Crea backup completo en JSON.
+            const backup = { tasks: await db.tasks.toArray(), categories: await db.categories.toArray() };
+            downloadFile(JSON.stringify(backup, null, 2), `backup_${currentDate}.json`, 'application/json');
+        }
+        async function importData(event) {
+            // Importa backup desde archivo JSON.
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    await db.tasks.bulkPut(data.tasks);
+                    await db.categories.bulkPut(data.categories);
+                    tasks = await loadDayData(currentDate);
+                    categories = await loadCategories();
+                    renderTasks();
+                    renderCategories();
+                    showNotification('Backup importado', 'success');
+                } catch (error) {
+                    showNotification('Error importando', 'error');
+                }
+            };
+            reader.readAsText(file);
+        }
+        function downloadFile(content, filename, type) {
+            const blob = new Blob([content], { type });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+        async function exportReport() {
+            // Exporta reporte de la fecha seleccionada.
+            const date = document.getElementById('diagramDate').value;
+            const reportTasks = await loadDayData(date);
+            if (reportTasks.length === 0) { showNotification('No hay datos', 'warning'); return; }
+            // Reutiliza exportTXT con tareas de la fecha
+            tasks = reportTasks;
+            exportTXT();
+            tasks = await loadDayData(currentDate); // Restaurar
+        }
+
+        // ===== VISUALIZACIÓN Y ESTADÍSTICAS =====
+        // Carga y renderiza gráficos, incluyendo Gantt-like timeline.
+        async function loadDiagram() {
+            const selectedDate = document.getElementById('diagramDate').value;
+            const dateTasks = await loadDayData(selectedDate);
+            const content = document.getElementById('diagramContent');
+            const empty = document.getElementById('emptyDiagram');
+            if (dateTasks.length === 0) { content.classList.add('hidden'); empty.classList.remove('hidden'); return; }
+            content.classList.remove('hidden'); empty.classList.add('hidden');
+            renderTimelineChart(dateTasks);
+            renderMetrics(dateTasks);
+            renderCategoryChart(dateTasks);
+            renderEfficiencyChart(dateTasks);
+            renderWeeklyChart(selectedDate);
+        }
+        function renderTimelineChart(dateTasks) {
+            // Renderiza gráfico Gantt-like mostrando rango de tiempo de tareas (horas del día).
+            const ctx = document.getElementById('timelineChart').getContext('2d');
+            if (timelineChartInstance) timelineChartInstance.destroy();
+            timelineChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: dateTasks.map(t => t.name),
+                    datasets: [{
+                        label: 'Rango de Tiempo',
+                        data: dateTasks.map(task => {
+                            const startHour = new Date(task.start).getHours() + new Date(task.start).getMinutes() / 60;
+                            const endHour = (task.end || Date.now()) / 3600000 * 3600; // Aproximado
+                            return { x: [startHour, endHour], y: task.name };
+                        }),
+                        backgroundColor: dateTasks.map(t => t.color + '80')
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    scales: { x: { min: 0, max: 24, title: { display: true, text: 'Hora del Día' } } },
+                    plugins: { legend: { display: false } }
+                }
+            });
+        }
+        function renderMetrics(dateTasks) {
+            // Renderiza métricas básicas en tarjetas.
+            const grid = document.getElementById('metricsGrid');
+            grid.innerHTML = '';
+            const total = dateTasks.length;
+            const completed = dateTasks.filter(t => t.status === 'completed').length;
+            const totalHours = dateTasks.reduce((sum, t) => sum + (t.duration || calculateDuration(t.start, Date.now(), t.pausedTime)) / 3600, 0).toFixed(1);
+            const metrics = [
+                { label: 'Total Tareas', value: total },
+                { label: 'Completadas', value: completed },
+                { label: 'Tiempo Total', value: totalHours + 'h' }
+            ];
+            metrics.forEach(m => {
+                const card = document.createElement('div');
+                card.className = 'metric-card';
+                card.innerHTML = `<div class="metric-label">${m.label}</div><div class="metric-value">${m.value}</div>`;
+                grid.appendChild(card);
+            });
+        }
+        function renderCategoryChart(dateTasks) {
+            // Renderiza distribución por categoría en dona.
+            const ctx = document.getElementById('categoryChart').getContext('2d');
+            if (categoryChartInstance) categoryChartInstance.destroy();
+            const catData = {};
+            dateTasks.forEach(t => {
+                const dur = t.status === 'completed' ? t.duration : calculateDuration(t.start, Date.now(), t.pausedTime);
+                catData[t.category] = (catData[t.category] || 0) + dur;
+            });
+            const labels = Object.keys(catData);
+            categoryChartInstance = new Chart(ctx, {
+                type: 'doughnut',
+                data: { labels, datasets: [{ data: labels.map(c => Math.round(catData[c] / 60)), backgroundColor: labels.map((_, i) => COLOR_PALETTE[i % COLOR_PALETTE.length]) }] }
+            });
+        }
+        function renderEfficiencyChart(dateTasks) {
+            // Renderiza eficiencia por categoría (completadas/total).
+            const ctx = document.getElementById('efficiencyChart').getContext('2d');
+            if (efficiencyChartInstance) efficiencyChartInstance.destroy();
+            const catEfficiency = {};
+            dateTasks.forEach(t => {
+                catEfficiency[t.category] = catEfficiency[t.category] || { total: 0, completed: 0 };
+                catEfficiency[t.category].total++;
+                if (t.status === 'completed') catEfficiency[t.category].completed++;
+            });
+            const labels = Object.keys(catEfficiency);
+            const data = labels.map(c => Math.round((catEfficiency[c].completed / catEfficiency[c].total) * 100));
+            efficiencyChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: { labels, datasets: [{ label: 'Eficiencia %', data, backgroundColor: '#4a90e2' }] },
+                options: { scales: { y: { max: 100 } } }
+            });
+        }
+        async function renderWeeklyChart(selectedDate) {
+            // Renderiza productividad semanal (horas por día).
+            const ctx = document.getElementById('weeklyChart').getContext('2d');
+            if (weeklyChartInstance) weeklyChartInstance.destroy();
+            const dates = [];
+            for (let i = 6; i >= 0; i--) {
+                const d = new Date(selectedDate);
+                d.setDate(d.getDate() - i);
+                dates.push(d.toISOString().split('T')[0]);
+            }
+            const data = await Promise.all(dates.map(async d => {
+                const dayTasks = await loadDayData(d);
+                return dayTasks.reduce((sum, t) => sum + (t.duration || calculateDuration(t.start, Date.now(), t.pausedTime)) / 3600, 0);
+            }));
+            weeklyChartInstance = new Chart(ctx, {
+                type: 'line',
+                data: { labels: dates.map(d => new Date(d).toLocaleDateString('es-ES', { weekday: 'short' })), datasets: [{ data, borderColor: '#4a90e2', fill: true }] }
+            });
+        }
+        function toggleTimeline() {
+            // Alterna visibilidad de la timeline.
+            const timeline = document.getElementById('chronologicalList');
+            timeline.style.display = timeline.style.display === 'none' ? 'block' : 'none';
+        }
+
+        // ===== INICIALIZACIÓN GLOBAL =====
+        window.addEventListener('DOMContentLoaded', initApp);
+        window.addEventListener('beforeunload', () => clearInterval(globalTimer));
+    </script>
+</body>
+</html>
